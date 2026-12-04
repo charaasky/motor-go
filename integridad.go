@@ -146,8 +146,7 @@ func execBinResolved(pid uint32) (string, string, bool) {
 // verifyExecBinary aprende (entrenamiento) o verifica (post-entrenamiento) el
 // checksum del binario ejecutado por pid. Solo binarios de sistema (/usr/,
 // /bin/, /sbin/): no hashea binarios de app arbitrarios en cada exec.
-func verifyExecBinary(pid uint32, comm string) {
-	target, hostPath, ok := execBinResolved(pid)
+func verifyExecBinary(pid uint32, comm, target, hostPath string, ok bool) {
 	if !ok {
 		return
 	}
@@ -182,8 +181,7 @@ func verifyExecBinary(pid uint32, comm string) {
 // binario vía /proc/<pid>/root<exe> en el propio evento exec. Lectura barata
 // (4 KiB) y sin estado. Un binario legítimo de contenedor NO viene empaquetado
 // del upstream de Alpine/Debian: cero falsos positivos esperables.
-func checkPackedBinary(pid uint32, comm string) {
-	_, hostPath, ok := execBinResolved(pid)
+func checkPackedBinary(pid uint32, comm, hostPath string, ok bool) {
 	if !ok {
 		return
 	}

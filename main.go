@@ -423,15 +423,20 @@ func handle(raw []byte) {
 		// T1036.005 (defensa en profundidad): verificar el checksum del binario
 		// ejecutado contra el baseline aprendido en entrenamiento — caza la
 		// suplantación de nombre aunque el reemplazo no se viera en vivo.
-		verifyExecBinary(pid, comm)
+		// Resolver el binario real UNA SOLA VEZ por exec (readlink /proc/PID/exe).
+		// Antes lo resolvían verifyExecBinary, checkPackedBinary y checkDropper por
+		// separado (3 readlink + 3 fmt.Sprintf por evento). El perfil CPU mostraba
+		// ~80% del hot path en el syscall de readlink.
+		binTarget, binHost, binOK := execBinResolved(pid)
+		verifyExecBinary(pid, comm, binTarget, binHost, binOK)
 		// T1027.002 (software packing): binario empaquetado (UPX) ejecutado —
 		// evasión de firmas estáticas y de heurísticas de tamaño/contenido.
-		checkPackedBinary(pid, comm)
+		checkPackedBinary(pid, comm, binHost, binOK)
 		// D3-SCA (System Call Analysis): secuencia "escribir + ejecutar el
 		// mismo archivo" (dropper/downloader, T1105) — el atacante escribe un
 		// binario y lo ejecuta en <10s; ninguna regla por-path lo ve (está en
 		// /tmp). Correlación write→exec entre eventos.
-		checkDropper(pid, comm)
+		checkDropper(pid, comm, binTarget, binOK)
 		// T1574.006: entorno del exec copiado por el tracepoint en el TAIL del
 		// evento (offset 256, right-aligned: termina en env_end). e->prot marca
 		// los bytes válidos → se parsean los ÚLTIMOS prot bytes del slot.

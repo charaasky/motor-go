@@ -603,8 +603,7 @@ func recordDropperWrite(path string) {
 	}
 }
 
-func checkDropper(pid uint32, comm string) {
-	target, _, ok := execBinResolved(pid)
+func checkDropper(pid uint32, comm, target string, ok bool) {
 	if !ok || target == "" {
 		return
 	}
