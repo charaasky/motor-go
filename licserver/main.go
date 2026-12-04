@@ -23,6 +23,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -110,11 +111,14 @@ func loadReq(id string) (*request, error) {
 	return &r, nil
 }
 
-func saveReq(r *request) {
-	b, _ := json.MarshalIndent(r, "", "  ")
+func saveReq(r *request) error {
+	b, err := json.MarshalIndent(r, "", "  ")
+	if err != nil {
+		return err
+	}
 	// #nosec G703 -- r.ID es hex generado por el servidor (hRequest), nunca viene de la URL;
 	// el id de la URL se valida con validID y reqPath aplica filepath.Base (defensa en profundidad).
-	os.WriteFile(reqPath(r.ID), b, 0o600)
+	return os.WriteFile(reqPath(r.ID), b, 0o600)
 }
 
 func hRequest(w http.ResponseWriter, r *http.Request) {
@@ -123,7 +127,10 @@ func hRequest(w http.ResponseWriter, r *http.Request) {
 		Customer    string `json:"customer"`
 		Contact     string `json:"contact"`
 	}
-	json.NewDecoder(r.Body).Decode(&in)
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		http.Error(w, "JSON inválido", 400)
+		return
+	}
 	if in.Fingerprint == "" {
 		http.Error(w, "fingerprint requerido", 400)
 		return
@@ -139,9 +146,13 @@ func hRequest(w http.ResponseWriter, r *http.Request) {
 		Created:     time.Now().Format(time.RFC3339),
 	}
 	mu.Lock()
-	saveReq(req)
+	err := saveReq(req)
 	mu.Unlock()
-	json.NewEncoder(w).Encode(map[string]string{"id": req.ID, "status": "pending"})
+	if err != nil {
+		http.Error(w, "no se pudo guardar la solicitud", 500)
+		return
+	}
+	_ = json.NewEncoder(w).Encode(map[string]string{"id": req.ID, "status": "pending"})
 }
 
 func hLicense(w http.ResponseWriter, r *http.Request) {
@@ -159,13 +170,13 @@ func hLicense(w http.ResponseWriter, r *http.Request) {
 	}
 	switch req.Status {
 	case "approved":
-		json.NewEncoder(w).Encode(req.License)
+		_ = json.NewEncoder(w).Encode(req.License)
 	case "pending":
 		w.WriteHeader(202)
-		fmt.Fprintln(w, "pendiente de aprobación")
+		_, _ = fmt.Fprintln(w, "pendiente de aprobación")
 	case "rejected":
 		w.WriteHeader(403)
-		fmt.Fprintln(w, "rechazada")
+		_, _ = fmt.Fprintln(w, "rechazada")
 	}
 }
 
@@ -182,7 +193,7 @@ func hPending(w http.ResponseWriter, r *http.Request) {
 			out = append(out, *rq)
 		}
 	}
-	json.NewEncoder(w).Encode(out)
+	_ = json.NewEncoder(w).Encode(out)
 }
 
 func hApprove(w http.ResponseWriter, r *http.Request) {
@@ -193,7 +204,9 @@ func hApprove(w http.ResponseWriter, r *http.Request) {
 	}
 	days := 30
 	if d := r.URL.Query().Get("days"); d != "" {
-		fmt.Sscanf(d, "%d", &days)
+		if n, err := strconv.Atoi(d); err == nil && n > 0 {
+			days = n
+		}
 	}
 	mu.Lock()
 	defer mu.Unlock()
@@ -206,8 +219,11 @@ func hApprove(w http.ResponseWriter, r *http.Request) {
 	sig := ed25519.Sign(priv, []byte(req.Fingerprint+"|"+expires))
 	req.License = &license{Fingerprint: req.Fingerprint, Expires: expires, Sig: hex.EncodeToString(sig)}
 	req.Status = "approved"
-	saveReq(req)
-	json.NewEncoder(w).Encode(req.License)
+	if err := saveReq(req); err != nil {
+		http.Error(w, "no se pudo guardar la aprobación", 500)
+		return
+	}
+	_ = json.NewEncoder(w).Encode(req.License)
 }
 
 func hReject(w http.ResponseWriter, r *http.Request) {
@@ -224,6 +240,9 @@ func hReject(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	req.Status = "rejected"
-	saveReq(req)
-	fmt.Fprintln(w, "rechazada")
+	if err := saveReq(req); err != nil {
+		http.Error(w, "no se pudo guardar el rechazo", 500)
+		return
+	}
+	_, _ = fmt.Fprintln(w, "rechazada")
 }

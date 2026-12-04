@@ -692,6 +692,8 @@ func sweepBlocked(coll *ebpf.Collection) {
 		}
 	}
 	for _, k := range del {
-		m.Delete(k)
+		if err := m.Delete(k); err != nil {
+			log.Printf("respuesta activa: no se pudo desbloquear IP %d: %v", k, err)
+		}
 	}
 }

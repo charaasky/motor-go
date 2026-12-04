@@ -64,12 +64,11 @@ func doActivate() {
 	if err != nil {
 		log.Fatalf("activación: no se pudo contactar %s: %v", base, err)
 	}
+	defer resp.Body.Close() //nolint:errcheck // teardown: Close best-effort (sin recuperación accionable)
 	var r struct {
 		ID string `json:"id"`
 	}
-	json.NewDecoder(resp.Body).Decode(&r)
-	resp.Body.Close()
-	if r.ID == "" {
+	if err := json.NewDecoder(resp.Body).Decode(&r); err != nil || r.ID == "" {
 		log.Fatalf("activación: respuesta inválida del servidor")
 	}
 	log.Printf("solicitud enviada (id=%s) a %s — esperando aprobación manual…", r.ID, base)
@@ -82,18 +81,21 @@ func doActivate() {
 		}
 		switch lr.StatusCode {
 		case 200:
-			data, _ := io.ReadAll(lr.Body)
-			lr.Body.Close()
+			data, err := io.ReadAll(lr.Body)
+			_ = lr.Body.Close()
+			if err != nil {
+				log.Fatalf("activación: no se pudo leer la licencia: %v", err)
+			}
 			if err := os.WriteFile("license.json", data, 0o600); err != nil {
 				log.Fatalf("activación: no se pudo guardar la licencia: %v", err)
 			}
 			log.Printf("licencia recibida y guardada en license.json. Arrancá con: px-motor -license license.json")
 			os.Exit(0)
 		case 403:
-			lr.Body.Close()
+			_ = lr.Body.Close()
 			log.Fatalf("activación: rechazada por el vendedor")
 		default:
-			lr.Body.Close()
+			_ = lr.Body.Close()
 		}
 	}
 	log.Fatalf("activación: tiempo de espera agotado (la solicitud sigue pendiente en el servidor)")

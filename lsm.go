@@ -86,7 +86,7 @@ func startLSMHooks() {
 	// task_kill deniega in-kernel cualquier señal hacia el detector.
 	// También el pid del proceso principal (el main puede re-executar).
 	if prot := coll.Maps["lsm_protected_pids"]; prot != nil {
-		var pk uint32 = uint32(os.Getpid())
+		pk := uint32(os.Getpid())
 		var pv uint8 = 1
 		if err := prot.Put(pk, pv); err != nil {
 			log.Printf("lsm: aviso: no se pudo registrar pid protegido: %v", err)
@@ -107,6 +107,7 @@ func startLSMHooks() {
 					time.Sleep(500 * time.Millisecond)
 				}
 				refreshEgressAllowed()
+				log.Print(bl.summary())
 				if egressAllowAll {
 					log.Printf("egress allow-all ACTIVO (default-deny desactivado: cualquier destino permitido)")
 					return
@@ -172,16 +173,16 @@ func startLSMHooks() {
 	if err != nil {
 		log.Printf("lsm: ringbuf: %v", err)
 		for _, lk := range links {
-			lk.Close()
+			_ = lk.Close()
 		}
 		coll.Close()
 		return
 	}
 	go func() {
-		defer rb.Close()
+		defer rb.Close() //nolint:errcheck // teardown: Close best-effort (sin recuperación accionable)
 		defer func() {
 			for _, lk := range links {
-				lk.Close()
+				_ = lk.Close()
 			}
 		}()
 		defer coll.Close()
@@ -646,7 +647,7 @@ func looksBase32ICMP(s string) bool {
 		case 'a', 'e', 'i', 'o', 'u', 'A', 'E', 'I', 'O', 'U':
 			vowels++
 		}
-		if !((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')) {
+		if (c < 'a' || c > 'z') && (c < 'A' || c > 'Z') && (c < '0' || c > '9') {
 			return false
 		}
 	}

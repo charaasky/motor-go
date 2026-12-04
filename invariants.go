@@ -207,7 +207,7 @@ func sha256File(path string) (string, bool) {
 	if err != nil {
 		return "", false
 	}
-	defer f.Close()
+	defer f.Close() //nolint:errcheck // teardown: Close best-effort (sin recuperación accionable)
 	h := sha256.New()
 	if _, err := io.Copy(h, f); err != nil {
 		return "", false

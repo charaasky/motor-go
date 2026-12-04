@@ -89,7 +89,7 @@ func startAuthLog() {
 				continue
 			}
 			if _, err := f.Seek(offset, io.SeekStart); err != nil {
-				f.Close()
+				_ = f.Close()
 				continue
 			}
 			rd := bufio.NewReader(f)
@@ -101,7 +101,7 @@ func startAuthLog() {
 				processAuthLine(strings.TrimSpace(line))
 			}
 			offset, _ = f.Seek(0, io.SeekCurrent)
-			f.Close()
+			_ = f.Close()
 		}
 	}()
 }

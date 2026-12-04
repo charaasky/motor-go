@@ -106,8 +106,12 @@ func appendLine(path string, b []byte) {
 		log.Printf("respond: no se pudo abrir %s: %v", path, err)
 		return
 	}
-	f.Write(append(b, '\n'))
-	f.Close()
+	if _, err := f.Write(append(b, '\n')); err != nil {
+		log.Printf("respond: no se pudo escribir %s: %v", path, err)
+	}
+	if err := f.Close(); err != nil {
+		log.Printf("respond: no se pudo cerrar %s: %v", path, err)
+	}
 }
 
 func maybeKill(pid uint32) {

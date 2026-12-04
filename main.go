@@ -267,7 +267,11 @@ func scanDockerCgroups(allowed *ebpf.Map) int {
 		if isDocker || isLxc {
 			if st, ok := info.Sys().(*syscall.Stat_t); ok && st.Ino != 0 {
 				if excluded[name] {
-					allowed.Delete(st.Ino) // quitar si se añadió en un escaneo previo
+					// quitar si se añadió en un escaneo previo; registramos el error
+					// para no perder visibilidad si el cgroup excluido queda allowlisteado.
+					if err := allowed.Delete(st.Ino); err != nil {
+						log.Printf("subject-cgroup: no se pudo quitar cgroup excluido: %v", err)
+					}
 					return nil
 				}
 				var one uint8 = 1
@@ -1526,65 +1530,65 @@ func main() {
 	if err != nil {
 		log.Fatalf("attach sched_process_exec: %v", err)
 	}
-	defer execTP.Close()
+	defer execTP.Close() //nolint:errcheck // teardown: Close best-effort (sin recuperación accionable)
 	connTP, err := link.Tracepoint("syscalls", "sys_enter_connect", coll.Programs["tp_connect"], nil)
 	if err != nil {
 		log.Fatalf("attach sys_enter_connect: %v", err)
 	}
-	defer connTP.Close()
+	defer connTP.Close() //nolint:errcheck // teardown: Close best-effort (sin recuperación accionable)
 	mmapTP, err := link.Tracepoint("syscalls", "sys_enter_mmap", coll.Programs["tp_mmap"], nil)
 	if err != nil {
 		log.Fatalf("attach sys_enter_mmap: %v", err)
 	}
-	defer mmapTP.Close()
+	defer mmapTP.Close() //nolint:errcheck // teardown: Close best-effort (sin recuperación accionable)
 	ptraceTP, err := link.Tracepoint("syscalls", "sys_enter_ptrace", coll.Programs["tp_ptrace"], nil)
 	if err != nil {
 		log.Fatalf("attach sys_enter_ptrace: %v", err)
 	}
-	defer ptraceTP.Close()
+	defer ptraceTP.Close() //nolint:errcheck // teardown: Close best-effort (sin recuperación accionable)
 	openatTP, err := link.Tracepoint("syscalls", "sys_enter_openat", coll.Programs["tp_openat"], nil)
 	if err != nil {
 		log.Fatalf("attach sys_enter_openat: %v", err)
 	}
-	defer openatTP.Close()
+	defer openatTP.Close() //nolint:errcheck // teardown: Close best-effort (sin recuperación accionable)
 	sendtoTP, err := link.Tracepoint("syscalls", "sys_enter_sendto", coll.Programs["tp_sendto"], nil)
 	if err != nil {
 		log.Fatalf("attach sys_enter_sendto: %v", err)
 	}
-	defer sendtoTP.Close()
+	defer sendtoTP.Close() //nolint:errcheck // teardown: Close best-effort (sin recuperación accionable)
 	sendmmsgTP, err := link.Tracepoint("syscalls", "sys_enter_sendmmsg", coll.Programs["tp_sendmmsg"], nil)
 	if err != nil {
 		log.Fatalf("attach sys_enter_sendmmsg: %v", err)
 	}
-	defer sendmmsgTP.Close()
+	defer sendmmsgTP.Close() //nolint:errcheck // teardown: Close best-effort (sin recuperación accionable)
 	if memfdTP, err := link.Tracepoint("syscalls", "sys_enter_memfd_create", coll.Programs["tp_memfd_create"], nil); err != nil {
 		log.Printf("attach sys_enter_memfd_create: no disponible (%v); se mantiene el resto del detector", err)
 	} else {
-		defer memfdTP.Close()
+		defer memfdTP.Close() //nolint:errcheck // teardown: Close best-effort (sin recuperación accionable)
 	}
 	if vmWritevTP, err := link.Tracepoint("syscalls", "sys_enter_process_vm_writev", coll.Programs["tp_process_vm_writev"], nil); err != nil {
 		log.Printf("attach sys_enter_process_vm_writev: no disponible (%v); se mantiene el resto del detector", err)
 	} else {
-		defer vmWritevTP.Close()
+		defer vmWritevTP.Close() //nolint:errcheck // teardown: Close best-effort (sin recuperación accionable)
 	}
 	// T1003: scraping de memoria ajena vía process_vm_readv (mimipenguin).
 	if vmReadvTP, err := link.Tracepoint("syscalls", "sys_enter_process_vm_readv", coll.Programs["tp_process_vm_readv"], nil); err != nil {
 		log.Printf("attach sys_enter_process_vm_readv: no disponible (%v); se mantiene el resto del detector", err)
 	} else {
-		defer vmReadvTP.Close()
+		defer vmReadvTP.Close() //nolint:errcheck // teardown: Close best-effort (sin recuperación accionable)
 	}
 	// T1040: creación de socket de captura (AF_PACKET / SOCK_RAW). Degradación
 	// graciosa: sin este tracepoint el resto del detector sigue vivo.
 	if sockTP, err := link.Tracepoint("syscalls", "sys_enter_socket", coll.Programs["tp_socket"], nil); err != nil {
 		log.Printf("attach sys_enter_socket: no disponible (%v); se mantiene el resto del detector", err)
 	} else {
-		defer sockTP.Close()
+		defer sockTP.Close() //nolint:errcheck // teardown: Close best-effort (sin recuperación accionable)
 	}
 	// T1070.006: timestomp vía utimensat con times explícitos (touch -r/-t).
 	if utimensatTP, err := link.Tracepoint("syscalls", "sys_enter_utimensat", coll.Programs["tp_utimensat"], nil); err != nil {
 		log.Printf("attach sys_enter_utimensat: no disponible (%v); se mantiene el resto del detector", err)
 	} else {
-		defer utimensatTP.Close()
+		defer utimensatTP.Close() //nolint:errcheck // teardown: Close best-effort (sin recuperación accionable)
 	}
 
 	// Sonda XDP (L2/L3): ARP, fragmentación, protocolos desconocidos/modificados.
@@ -1593,7 +1597,7 @@ func main() {
 		log.Fatalf("XDP: %v", err)
 	}
 	if xdpLink != nil {
-		defer xdpLink.Close()
+		defer xdpLink.Close() //nolint:errcheck // teardown: Close best-effort (sin recuperación accionable)
 		defer nc.Close()
 		netColl = nc
 		go runNetMonitor(nc)
@@ -1621,7 +1625,7 @@ func main() {
 	if err != nil {
 		log.Fatalf("ringbuf: %v", err)
 	}
-	defer rb.Close()
+	defer rb.Close() //nolint:errcheck // teardown: Close best-effort (sin recuperación accionable)
 
 	fmt.Fprintln(os.Stderr, "motor-go activo: execve/connect/mmap/ptrace/openat vigilados")
 

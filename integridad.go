@@ -34,7 +34,7 @@ func hashFile(p string) ([32]byte, error) {
 	if err != nil {
 		return [32]byte{}, err
 	}
-	defer f.Close()
+	defer f.Close() //nolint:errcheck // teardown: Close best-effort (sin recuperación accionable)
 	h := sha256.New()
 	if _, err := io.Copy(h, f); err != nil {
 		return [32]byte{}, err
@@ -55,7 +55,7 @@ func trainIntegrity() {
 		if d == "" {
 			continue
 		}
-		filepath.Walk(d, func(p string, info os.FileInfo, err error) error {
+		_ = filepath.Walk(d, func(p string, info os.FileInfo, err error) error {
 			if err != nil || info.IsDir() {
 				return nil
 			}
@@ -89,7 +89,7 @@ func checkIntegrity() {
 		if d == "" {
 			continue
 		}
-		filepath.Walk(d, func(p string, info os.FileInfo, err error) error {
+		_ = filepath.Walk(d, func(p string, info os.FileInfo, err error) error {
 			if err != nil || info.IsDir() {
 				return nil
 			}
@@ -151,8 +151,9 @@ func verifyExecBinary(pid uint32, comm string) {
 	if !ok {
 		return
 	}
-	if !(strings.HasPrefix(target, "/usr/") || strings.HasPrefix(target, "/bin/") ||
-		strings.HasPrefix(target, "/sbin/")) {
+	if !strings.HasPrefix(target, "/usr/") &&
+		!strings.HasPrefix(target, "/bin/") &&
+		!strings.HasPrefix(target, "/sbin/") {
 		return
 	}
 	h, err := hashFile(hostPath)
@@ -190,7 +191,7 @@ func checkPackedBinary(pid uint32, comm string) {
 	if err != nil {
 		return // no legible → fail-safe: no alertar sin evidencia
 	}
-	defer f.Close()
+	defer f.Close() //nolint:errcheck // teardown: Close best-effort (sin recuperación accionable)
 	buf := make([]byte, 4096)
 	n, _ := f.Read(buf)
 	if n == 0 {
@@ -198,6 +199,6 @@ func checkPackedBinary(pid uint32, comm string) {
 	}
 	if bytes.Contains(buf[:n], []byte("UPX!")) {
 		emitProc("OFUSCACION_PACKED (T1027.002)", comm, pid,
-			fmt.Sprintf("binario empaquetado con UPX ejecutado (evasión de firmas estáticas)"))
+			"binario empaquetado con UPX ejecutado (evasión de firmas estáticas)")
 	}
 }
