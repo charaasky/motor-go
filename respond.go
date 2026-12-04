@@ -61,8 +61,17 @@ func respondRule(rule string) string {
 	return rule
 }
 
+// emitHook, cuando no es nil, recibe cada alerta (rule, proc, pid, extra) y
+// CORTA los efectos secundarios (stdout, archivo, kill, quorum). Lo usan los
+// tests de detección para capturar qué regla dispara cada evento sin side effects.
+var emitHook func(rule, proc string, pid uint32, extra string)
+
 // emit imprime (stdout) y, con -output, anexa al archivo de auditoría.
 func emit(rule, proc, extra string) {
+	if emitHook != nil {
+		emitHook(rule, proc, 0, extra)
+		return
+	}
 	if !lim.allowed(rule, proc) {
 		return
 	}
@@ -79,6 +88,10 @@ func emit(rule, proc, extra string) {
 // emitProc es emit para reglas con PID: además escribe el evento compatible
 // con responder.py y, con -kill, mata al ofensor.
 func emitProc(rule, proc string, pid uint32, extra string) {
+	if emitHook != nil {
+		emitHook(rule, proc, pid, extra)
+		return
+	}
 	emit(rule, proc, extra)
 	if respondMode && pid != 0 {
 		ev, _ := json.Marshal(map[string]any{
