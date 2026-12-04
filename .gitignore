@@ -6,8 +6,8 @@
 # Sondas eBPF compiladas (se regeneran con clang -target bpf; ver README § Build)
 *.bpf.o
 
-# Header BTF generado (bpftool btf dump)
-/vmlinux.h
+# Header BTF generado (bpftool btf dump; raíz o bpf/)
+vmlinux.h
 
 # Binarios de las herramientas auxiliares
 /policygen/policygen

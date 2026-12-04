@@ -26,10 +26,10 @@ import (
 	"github.com/cilium/ebpf/ringbuf"
 )
 
-//go:embed probe.bpf.o
+//go:embed bpf/probe.bpf.o
 var probeO []byte
 
-//go:embed lsm.bpf.o
+//go:embed bpf/lsm.bpf.o
 var lsmO []byte
 
 // Runtimes de apps web que NO deberían lanzar shells ni conectarse afuera.

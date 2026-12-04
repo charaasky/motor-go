@@ -143,20 +143,32 @@ proteger.
 
 ## Build
 
+Las sondas eBPF (`.bpf.c`) viven en `bpf/` (no en la raíz, para que `go build` no las tome como
+fuentes C y falle). El `Makefile` genera `bpf/vmlinux.h`, compila las sondas y arma el binario:
+
 ```bash
-# 1. generar vmlinux.h (una vez)
-bpftool btf dump file /sys/kernel/btf/vmlinux format c > vmlinux.h
+make            # 1) bpftool -> bpf/vmlinux.h  2) clang -> bpf/*.bpf.o  3) go build -> ./px-motor
+make ebpf       # solo recompila las sondas eBPF
+make clean      # borra el binario y las sondas
+```
 
-# 2. compilar las sondas eBPF (requiere clang con soporte -target bpf)
-clang -O2 -g -target bpf -D__TARGET_ARCH_x86 -c probe.bpf.c -o probe.bpf.o
-clang -O2 -g -target bpf -D__TARGET_ARCH_x86 -c net.bpf.c -o net.bpf.o
-clang -O2 -g -target bpf -D__TARGET_ARCH_x86 -c lsm.bpf.c -o lsm.bpf.o
+Equivalente manual (requiere `clang -target bpf` y `bpftool`):
 
-# 3. compilar el binario Go (estático; embebe los .bpf.o vía go:embed)
+```bash
+# 1. generar vmlinux.h (una vez, desde el BTF del host)
+bpftool btf dump file /sys/kernel/btf/vmlinux format c > bpf/vmlinux.h
+
+# 2. compilar las sondas eBPF
+clang -O2 -g -target bpf -D__TARGET_ARCH_x86 -c bpf/probe.bpf.c -o bpf/probe.bpf.o
+clang -O2 -g -target bpf -D__TARGET_ARCH_x86 -c bpf/net.bpf.c -o bpf/net.bpf.o
+clang -O2 -g -target bpf -D__TARGET_ARCH_x86 -c bpf/lsm.bpf.c -o bpf/lsm.bpf.o
+
+# 3. compilar el binario Go (estático; embebe bpf/*.bpf.o vía go:embed)
 CGO_ENABLED=0 go build -o px-motor .
 ```
-Si tocás un `.bpf.c`, tenés que **recompilar su `.bpf.o`** antes del `go build` (el binario embebe
-el `.o`, no el `.c`). Sin `clang`, `go build` reusa el `.o` viejo en silencio.
+Si tocás un `.bpf.c`, tenés que **recompilar su `.bpf.o`** antes del `go build` (el binario
+embebe el `.o`, no el `.c`). Si el `.o` no existe, `go build` FALLA (no lo inventa); si existe
+pero está viejo, `go build` lo embebe en silencio — por eso `make` lo recompila siempre.
 
 ## Anti-tampering (task_kill)
 

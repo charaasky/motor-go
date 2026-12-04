@@ -21,7 +21,7 @@ import (
 	"github.com/cilium/ebpf/link"
 )
 
-//go:embed net.bpf.o
+//go:embed bpf/net.bpf.o
 var netO []byte
 
 // Índices del mapa `counters` (PERCPU_ARRAY) — deben coincidir con net.bpf.c.
