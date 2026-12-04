@@ -72,3 +72,13 @@ func ruleFired(alerts []alert, rule string) bool {
 	}
 	return false
 }
+
+// setU16 fija un uint16 little-endian en raw[off:off+2].
+func setU16(raw []byte, off int, v uint16) {
+	binary.LittleEndian.PutUint16(raw[off:off+2], v)
+}
+
+// setU32 fija un uint32 little-endian en raw[off:off+4].
+func setU32(raw []byte, off int, v uint32) {
+	binary.LittleEndian.PutUint32(raw[off:off+4], v)
+}
