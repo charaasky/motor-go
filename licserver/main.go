@@ -22,6 +22,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -76,10 +77,26 @@ func main() {
 	http.HandleFunc("/admin/approve/", hApprove)
 	http.HandleFunc("/admin/reject/", hReject)
 	log.Printf("licserver escuchando en :%s (data=%s)", port, dataDir)
-	log.Fatal(http.ListenAndServe(":"+port, nil))
+	srv := &http.Server{
+		Addr:              ":" + port,
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       30 * time.Second,
+		WriteTimeout:      30 * time.Second,
+		IdleTimeout:       60 * time.Second,
+	}
+	log.Fatal(srv.ListenAndServe())
 }
 
-func reqPath(id string) string { return filepath.Join(dataDir, id+".json") }
+// reqPath: filepath.Base(id) es defensa en profundidad (gosec G703): aunque un llamador
+// olvide validID, el id no puede contener "/" ni ".." y se queda dentro de dataDir.
+func reqPath(id string) string { return filepath.Join(dataDir, filepath.Base(id)+".json") }
+
+// idRe: los IDs de solicitud siempre son 16 caracteres hex (hex.EncodeToString de 8 bytes).
+// Validar el id de la URL cierra el path traversal (gosec G703): un id con "/", ".." o
+// cualquier cosa que no sea hex no puede salir de dataDir.
+var idRe = regexp.MustCompile(`^[0-9a-f]{16}$`)
+
+func validID(id string) bool { return idRe.MatchString(id) }
 
 func loadReq(id string) (*request, error) {
 	b, err := os.ReadFile(reqPath(id))
@@ -95,6 +112,8 @@ func loadReq(id string) (*request, error) {
 
 func saveReq(r *request) {
 	b, _ := json.MarshalIndent(r, "", "  ")
+	// #nosec G703 -- r.ID es hex generado por el servidor (hRequest), nunca viene de la URL;
+	// el id de la URL se valida con validID y reqPath aplica filepath.Base (defensa en profundidad).
 	os.WriteFile(reqPath(r.ID), b, 0o600)
 }
 
@@ -127,6 +146,10 @@ func hRequest(w http.ResponseWriter, r *http.Request) {
 
 func hLicense(w http.ResponseWriter, r *http.Request) {
 	id := strings.TrimPrefix(r.URL.Path, "/license/")
+	if !validID(id) {
+		http.NotFound(w, r)
+		return
+	}
 	mu.Lock()
 	defer mu.Unlock()
 	req, err := loadReq(id)
@@ -164,6 +187,10 @@ func hPending(w http.ResponseWriter, r *http.Request) {
 
 func hApprove(w http.ResponseWriter, r *http.Request) {
 	id := strings.TrimPrefix(r.URL.Path, "/admin/approve/")
+	if !validID(id) {
+		http.NotFound(w, r)
+		return
+	}
 	days := 30
 	if d := r.URL.Query().Get("days"); d != "" {
 		fmt.Sscanf(d, "%d", &days)
@@ -185,6 +212,10 @@ func hApprove(w http.ResponseWriter, r *http.Request) {
 
 func hReject(w http.ResponseWriter, r *http.Request) {
 	id := strings.TrimPrefix(r.URL.Path, "/admin/reject/")
+	if !validID(id) {
+		http.NotFound(w, r)
+		return
+	}
 	mu.Lock()
 	defer mu.Unlock()
 	req, err := loadReq(id)
