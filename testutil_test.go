@@ -82,3 +82,20 @@ func setU16(raw []byte, off int, v uint16) {
 func setU32(raw []byte, off int, v uint32) {
 	binary.LittleEndian.PutUint32(raw[off:off+4], v)
 }
+
+// nextTestPid devuelve un pid único para no colisionar en los mapas globales.
+var testSeq uint32 = 90000
+
+func nextTestPid() uint32 {
+	testSeq++
+	return testSeq
+}
+
+// makeLSMEvent construye un evento LSM (304 bytes) que consume handleLSMEvent.
+func makeLSMEvent(typ, pid uint32, comm string) []byte {
+	raw := make([]byte, 304)
+	binary.LittleEndian.PutUint32(raw[0:4], typ)
+	binary.LittleEndian.PutUint32(raw[4:8], pid)
+	copy(raw[8:24], comm)
+	return raw
+}
